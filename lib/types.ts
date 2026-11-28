@@ -56,6 +56,22 @@ export interface Session {
   optional: boolean;
   focus: string;
   groups: Superset[];
+  /** Minutes this session adds to the week's totals once done. */
+  tally?: { easy?: number; run?: number; mobility?: number };
+}
+
+/** One week of the plan, stored as a row in Supabase (munro_plan). */
+export interface Week {
+  id: string; // "b1w1"
+  block: string; // "Block 1 · Foundation"
+  week: number; // week within the block
+  blockWeeks: number; // 4
+  startDate: string; // first session date
+  endDate: string; // last session date
+  raceLabel: string;
+  raceDate: string;
+  nextCamp: string; // "Block 1 test, Dec 27"
+  sessions: Session[];
 }
 
 export interface SetLog {

@@ -1,4 +1,4 @@
-import type { Session, SetItem, TimedItem } from "./types";
+import type { Session, SetItem, TimedItem, Week } from "./types";
 
 /**
  * Block 1 · Week 1 (Dec 1–7, 2026), from plans/block1-week1-sessions.md
@@ -31,12 +31,20 @@ const cooldownStd = timed({
   role: "cooldown",
 });
 
-export const PLAN: { block: string; week: number; startDate: string; raceLabel: string; raceDate: string; sessions: Session[] } = {
+/**
+ * Built-in copy of Week 1. The live plan is read from Supabase (munro_plan);
+ * this is only used offline before the first successful load.
+ */
+export const WEEK1: Week = {
+  id: "b1w1",
   block: "Block 1 · Foundation",
   week: 1,
+  blockWeeks: 4,
   startDate: "2026-12-01",
+  endDate: "2026-12-07",
   raceLabel: "5K · March 2027",
   raceDate: "2027-03-14",
+  nextCamp: "Block 1 test, Dec 27",
   sessions: [
     {
       id: "b1w1-tue",
@@ -46,7 +54,7 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
       subtitle: "Squat · Push · Pull",
       kind: "Strength",
       location: "Garage",
-      window: "6:15–7:05 AM",
+      window: "6:30–7:20 AM",
       minutes: 50,
       optional: false,
       focus: "Effort 7/10, about 3 reps left in the tank. Baseline week: find your real numbers.",
@@ -107,10 +115,11 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
       subtitle: "Easy day · optional",
       kind: "Easy",
       location: "Outdoors",
-      window: "12:10–12:55 PM",
+      window: "6:30–7:15 AM",
       minutes: 45,
       optional: true,
       focus: "Conversational pace. You should be able to talk in full sentences the whole way.",
+      tally: { easy: 30, mobility: 1 },
       groups: [
         {
           label: "Easy ruck",
@@ -141,7 +150,7 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
       subtitle: "Quality cardio",
       kind: "Quality",
       location: "Garage",
-      window: "6:15–6:50 AM",
+      window: "6:30–7:05 AM",
       minutes: 35,
       optional: false,
       focus: "Hard means 8/10, strong but not sprinting. The last round should look like the first.",
@@ -175,10 +184,11 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
       subtitle: "Easy day · optional",
       kind: "Easy",
       location: "Outdoors",
-      window: "5:30–6:00 PM",
+      window: "6:30–7:00 AM",
       minutes: 30,
       optional: true,
       focus: "Jog at a talking pace with short strides. Legs beat up? Row 25 min easy instead.",
+      tally: { easy: 30, run: 18 },
       groups: [
         { label: "Warm-up", items: [timed({ id: "walk1", label: "Warm-up", name: "Brisk walk", cue: "Loosen up.", phases: [{ name: "Brisk walk", sec: min(5) }], rounds: 1, role: "warmup" })] },
         { label: "Run-walk", items: [timed({ id: "runwalk", label: "Main", name: "Run-walk 6 × (1 min jog / 2 min walk)", cue: "Talking pace. Short strides.", phases: [{ name: "Easy jog", sec: 60 }, { name: "Walk", sec: 120 }], rounds: 6, role: "main" })] },
@@ -233,6 +243,7 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
       minutes: 60,
       optional: false,
       focus: "Effort 7/10. Run-walk right after lifting. Heavy legs? Swap it for an easy bike.",
+      tally: { easy: 15, run: 15 },
       groups: [
         {
           label: "Warm-up",
@@ -279,10 +290,11 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
       subtitle: "Recovery",
       kind: "Rest",
       location: "Garage",
-      window: "Any 15 min window",
+      window: "6:30–6:45 AM",
       minutes: 15,
       optional: true,
       focus: "Recovery day. 15 minutes of mobility and some easy walking.",
+      tally: { easy: 30, mobility: 1 },
       groups: [
         {
           label: "Mobility #2",
@@ -295,16 +307,8 @@ export const PLAN: { block: string; week: number; startDate: string; raceLabel: 
   ],
 };
 
-export function getSession(id: string): Session | undefined {
-  return PLAN.sessions.find((s) => s.id === id);
+export function coreLiftIds(week: Week): string[] {
+  const ids: string[] = [];
+  for (const s of week.sessions) for (const g of s.groups) for (const it of g.items) if (it.type === "sets" && it.core && !ids.includes(it.id)) ids.push(it.id);
+  return ids;
 }
-
-/** Today's session, or the next one if today has none (e.g. before the block starts). */
-export function sessionForDate(isoDate: string): { session: Session; isToday: boolean } {
-  const exact = PLAN.sessions.find((s) => s.date === isoDate);
-  if (exact) return { session: exact, isToday: true };
-  const next = PLAN.sessions.find((s) => s.date > isoDate && !s.optional);
-  return { session: next ?? PLAN.sessions[PLAN.sessions.length - 1], isToday: false };
-}
-
-export const CORE_LIFT_IDS = ["bss", "bench", "pullup", "rdl", "row", "sbsquat"];

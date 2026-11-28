@@ -1,7 +1,8 @@
 "use client";
 
 import Nav from "@/components/Nav";
-import { CORE_LIFT_IDS, PLAN } from "@/lib/plan";
+import { coreLiftIds } from "@/lib/plan";
+import { usePlan, useToday } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 import type { SetItem } from "@/lib/types";
 
@@ -10,7 +11,12 @@ const GOAL_LB = 240;
 
 export default function Climb() {
   const { state } = useStore();
-  const items = PLAN.sessions.flatMap((s) => s.groups.flatMap((g) => g.items)).filter((i): i is SetItem => i.type === "sets" && CORE_LIFT_IDS.includes(i.id));
+  const { weekFor } = usePlan();
+  const today = useToday();
+  if (!today) return null;
+  const week = weekFor(today);
+  const ids = coreLiftIds(week);
+  const items = week.sessions.flatMap((s) => s.groups.flatMap((g) => g.items)).filter((i): i is SetItem => i.type === "sets" && ids.includes(i.id)).filter((it, i, arr) => arr.findIndex((x) => x.id === it.id) === i);
   const finished = Object.values(state.logs).filter((l) => l.finishedAt).sort((a, b) => (a.finishedAt! < b.finishedAt! ? -1 : 1));
 
   const best = (id: string, which: "first" | "last") => {
@@ -34,7 +40,7 @@ export default function Climb() {
       <main className="page">
         <div>
           <div className="sub">Current summit</div>
-          <h1 className="title">{PLAN.raceLabel}</h1>
+          <h1 className="title">{week.raceLabel}</h1>
         </div>
 
         <section className="card dark" style={{ padding: 16, gap: 10 }}>
@@ -48,7 +54,7 @@ export default function Climb() {
           <div className="grid5" style={{ fontSize: 11, color: "var(--dark-muted)", textAlign: "center", gap: 2 }}>
             <span style={{ color: "var(--heather-soft)", fontWeight: 600 }}>B1 Found.</span><span>B2 Build</span><span>B3 Sharpen</span><span>Taper</span><span>Race</span>
           </div>
-          <div style={{ fontSize: 13 }}>Week {PLAN.week} · next camp: <span style={{ color: "var(--heather-soft)", fontWeight: 600 }}>Block 1 test, Dec 27</span></div>
+          <div style={{ fontSize: 13 }}>{week.block.split(" · ")[0]} · Week {week.week} · next camp: <span style={{ color: "var(--heather-soft)", fontWeight: 600 }}>{week.nextCamp}</span></div>
         </section>
 
         <section className="card" style={{ gap: 12 }}>
@@ -64,7 +70,7 @@ export default function Climb() {
         </section>
 
         <section className="card">
-          <h2 className="display">Core lifts · Block 1</h2>
+          <h2 className="display">Core lifts · {week.block.split(" · ")[0]}</h2>
           {items.map((it) => (
             <div className="row" key={it.id}>
               <span>{it.name}</span>

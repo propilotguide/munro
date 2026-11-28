@@ -4,6 +4,7 @@ import "@fontsource/space-grotesk/500.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
 import { StoreProvider } from "@/lib/store";
+import { PlanProvider } from "@/lib/plan-store";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,9 +21,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <StoreProvider>
-          <div className="app">{children}</div>
-        </StoreProvider>
+        <PlanProvider>
+          <StoreProvider>
+            <div className="app">{children}</div>
+          </StoreProvider>
+        </PlanProvider>
       </body>
     </html>
   );

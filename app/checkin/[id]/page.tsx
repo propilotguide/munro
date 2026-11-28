@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { coachNote, targetFor } from "@/lib/coach";
-import { getSession } from "@/lib/plan";
+import { usePlan } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 import type { Feel, SetItem } from "@/lib/types";
 
@@ -18,6 +18,7 @@ export default function CheckIn() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { state, ready, saveLog } = useStore();
+  const { getSession } = usePlan();
   const session = getSession(id);
   const log = state.logs[id];
   const [feel, setFeel] = useState<Feel>(log?.feel ?? "right");

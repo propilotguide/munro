@@ -1,4 +1,3 @@
-import { PLAN } from "./plan";
 import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem } from "./types";
 
 export const TIME_OPTIONS = [15, 25, 40, 60] as const;
@@ -159,8 +158,8 @@ export function coachNote(feel: Feel): string {
 }
 
 /** Weeks until the race, rounded up. */
-export function weeksToRace(isoToday: string): number {
-  const ms = new Date(PLAN.raceDate).getTime() - new Date(isoToday).getTime();
+export function weeksToRace(isoToday: string, raceDate: string): number {
+  const ms = new Date(raceDate).getTime() - new Date(isoToday).getTime();
   return Math.max(0, Math.ceil(ms / (7 * 24 * 3600 * 1000)));
 }
 

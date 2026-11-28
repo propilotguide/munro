@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { flexSession, fmtClock, targetFor, type TimeOption, TIME_OPTIONS } from "@/lib/coach";
-import { getSession } from "@/lib/plan";
+import { usePlan } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 import type { SessionLog, SetItem, SetLog, TimedItem } from "@/lib/types";
 
@@ -59,6 +59,7 @@ function Player() {
   const search = useSearchParams();
   const router = useRouter();
   const { state, ready, saveLog } = useStore();
+  const { getSession } = usePlan();
   const base = getSession(id);
   const m = Number(search.get("m") ?? 60);
   const minutes = (TIME_OPTIONS as readonly number[]).includes(m) ? (m as TimeOption) : 60;

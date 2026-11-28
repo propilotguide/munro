@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Nav from "@/components/Nav";
-import { PLAN, sessionForDate } from "@/lib/plan";
+import { usePlan } from "@/lib/plan-store";
 import { FLEX_NOTES, TIME_OPTIONS, type TimeOption, estimateMinutes, flexSession, formatDate, targetFor, todayISO, weeksToRace } from "@/lib/coach";
 import { useStore } from "@/lib/store";
 import type { SetItem } from "@/lib/types";
 
 export default function Today() {
   const { state } = useStore();
+  const { sessionForDate } = usePlan();
   const [today, setToday] = useState<string | null>(null);
   const [minutes, setMinutes] = useState<TimeOption>(60);
   useEffect(() => setToday(todayISO()), []);
   if (!today) return null;
 
-  const { session, isToday } = sessionForDate(today);
+  const { session, week, isToday } = sessionForDate(today);
   const flexed = flexSession(session, minutes);
   const done = state.logs[session.id]?.finishedAt;
   const core = flexed.groups.flatMap((g) => g.items).filter((i): i is SetItem => i.type === "sets" && i.core);
@@ -36,14 +37,14 @@ export default function Today() {
           </div>
           <div style={{ textAlign: "right" }}>
             <div className="small">5K in</div>
-            <div className="display" style={{ fontSize: 20, fontWeight: 700, color: "var(--heather)" }}>{weeksToRace(today)} wks</div>
+            <div className="display" style={{ fontSize: 20, fontWeight: 700, color: "var(--heather)" }}>{weeksToRace(today, week.raceDate)} wks</div>
           </div>
         </div>
 
         <section className="card dark" aria-label="Today's session">
           <div className="row">
             <span className="eyebrow" style={{ color: "var(--heather-soft)" }}>
-              {isToday ? "Today" : `Next up · ${session.dow} ${session.date.slice(5).replace("-", "/")}`} · {PLAN.block.split(" · ")[0]} W{PLAN.week}
+              {isToday ? "Today" : `Next up · ${session.dow} ${session.date.slice(5).replace("-", "/")}`} · {week.block.split(" · ")[0]} W{week.week}
             </span>
             <span className="small" style={{ color: "var(--dark-muted)" }}>{session.window}</span>
           </div>
@@ -108,7 +109,7 @@ export default function Today() {
           </Link>
           <Link href="/week" className="stat">
             This week
-            <b>{PLAN.sessions.filter((s) => !s.optional && state.logs[s.id]?.finishedAt).length} / {PLAN.sessions.filter((s) => !s.optional).length}</b>
+            <b>{week.sessions.filter((s) => !s.optional && state.logs[s.id]?.finishedAt).length} / {week.sessions.filter((s) => !s.optional).length}</b>
             <span>main sessions done</span>
           </Link>
         </div>

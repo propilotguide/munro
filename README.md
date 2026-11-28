@@ -20,7 +20,7 @@ One summit at a time. Kyle's training app: plans that fit a real calendar and cl
 - **Time flex:** keeps core lifts, drops optional accessories first, then trims warm-up and cooldown, then supersets what's left (15 min). Interval sessions keep their format with fewer rounds.
 - **Double progression:** when every set hits the top of the rep range at effort ≤ 8, the next target adds load (5 lb/hand, 10 lb sandbag) and resets to the bottom of the range. Band pull-ups move to the next-lighter band.
 - **Check-in nudges:** Too easy jumps sooner, Too hard holds the weight, Wrecked drops a step.
-- The plan itself lives in `lib/plan.ts`, copied from `plans/block1-week1-sessions.md` in the Munro Claude project.
+- **The plan lives in Supabase** (`munro_plan`, one row per week as JSON matching `Week` in `lib/types.ts`). The app reads it through `/api/plan` and caches it on the device. New weeks are written straight into the table by the coach (Claude, via the Supabase connection), so a new week needs no code change or redeploy. `lib/plan.ts` keeps a built-in copy of Week 1 for offline first launch.
 
 ## Run locally
 
@@ -40,13 +40,13 @@ Data is stored on the device (localStorage) until Supabase is connected.
 ## Connect Supabase (sync across devices)
 
 1. Create a Supabase project named **Munro**.
-2. Run `supabase/migrations/0001_munro_state.sql` in the SQL editor (or ask Claude to apply it).
+2. Run the files in `supabase/migrations/` in order in the SQL editor (or ask Claude to apply them), then insert Week 1 into `munro_plan`.
 3. In Vercel, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. They're used only on the server; the table has RLS on with no public policies.
 4. Redeploy. The Week screen badge changes from "On this device" to "Synced", and anything already logged on your phone is merged up.
 
 ## Next up
 
-- Weeks 2–4 generated from your Week 1 logs
+- Weeks 2–4 written from your logs ("build next week" in the Munro Claude project)
 - Hotel and Outdoors versions of each session
 - Read-only protein from Kiln and calendar windows from Waymark
 - Exercise illustrations in the session player

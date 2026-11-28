@@ -2,28 +2,36 @@
 
 import Link from "next/link";
 import Nav from "@/components/Nav";
-import { PLAN } from "@/lib/plan";
+import { usePlan, useToday } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 
 export default function Week() {
   const { state, synced } = useStore();
-  const sessions = PLAN.sessions;
+  const { weekFor } = usePlan();
+  const today = useToday();
+  if (!today) return null;
+  const week = weekFor(today);
+  const sessions = week.sessions;
   const doneIds = new Set(Object.values(state.logs).filter((l) => l.finishedAt).map((l) => l.sessionId));
 
-  // Week 1 easy minutes: Wed ruck 30 + Fri run-walk 30 + Sun run-walk 15 + Mon/warm-up walking ~30.
-  const easyPlanned = 105;
-  const easyDone = (doneIds.has("b1w1-wed") ? 30 : 0) + (doneIds.has("b1w1-fri") ? 30 : 0) + (doneIds.has("b1w1-sun") ? 15 : 0) + (doneIds.has("b1w1-mon") ? 30 : 0);
-  const runPlanned = 33;
-  const runDone = (doneIds.has("b1w1-fri") ? 18 : 0) + (doneIds.has("b1w1-sun") ? 15 : 0);
-  const mobDone = (doneIds.has("b1w1-wed") ? 1 : 0) + (doneIds.has("b1w1-mon") ? 1 : 0);
+  const total = (k: "easy" | "run" | "mobility", onlyDone: boolean) =>
+    sessions.filter((s) => !onlyDone || doneIds.has(s.id)).reduce((a, s) => a + (s.tally?.[k] ?? 0), 0);
+  const easyPlanned = total("easy", false);
+  const easyDone = total("easy", true);
+  const runPlanned = total("run", false);
+  const runDone = total("run", true);
+  const mobPlanned = total("mobility", false);
+  const mobDone = total("mobility", true);
+  const fmt = (iso: string, withMonth: boolean) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", withMonth ? { month: "short", day: "numeric" } : { day: "numeric" });
+  const sameMonth = week.startDate.slice(0, 7) === week.endDate.slice(0, 7);
 
   return (
     <>
       <main className="page" style={{ gap: 12 }}>
         <div className="row" style={{ alignItems: "flex-end" }}>
           <div>
-            <div className="sub">{PLAN.block} · Week {PLAN.week} of 4</div>
-            <h1 className="title">Dec 1 – 7</h1>
+            <div className="sub">{week.block} · Week {week.week} of {week.blockWeeks}</div>
+            <h1 className="title">{fmt(week.startDate, true)} – {fmt(week.endDate, !sameMonth)}</h1>
           </div>
           <span className="tag Easy" style={{ fontSize: 12, padding: "6px 10px" }}>{synced ? "Synced" : "On this device"}</span>
         </div>
@@ -31,7 +39,7 @@ export default function Week() {
         <div className="grid3" style={{ gap: 8 }}>
           <div className="stat">Easy cardio (min)<b>{easyDone}/{easyPlanned}</b></div>
           <div className="stat">Running (min)<b>{runDone}/{runPlanned}</b></div>
-          <div className="stat">Mobility<b>{mobDone}/2</b></div>
+          <div className="stat">Mobility<b>{mobDone}/{mobPlanned}</b></div>
         </div>
 
         {sessions.map((s) => {

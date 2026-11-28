@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import Nav from "@/components/Nav";
 import { todayISO } from "@/lib/coach";
-import { getSession } from "@/lib/plan";
+import { usePlan } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 
 const FEEL_LABEL = { easy: "Too easy", right: "Just right", hard: "Too hard", wrecked: "Wrecked" } as const;
 
 export default function Log() {
   const { state, addWeighIn } = useStore();
+  const { getSession } = usePlan();
   const [lb, setLb] = useState("");
   const logs = Object.values(state.logs).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 
