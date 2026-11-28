@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { WEEK1 } from "./plan";
+import { validWeeks } from "./validate";
 import type { Session, Week } from "./types";
 
 const KEY = "munro:plan:v1";
@@ -30,8 +31,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        const cached = JSON.parse(raw) as Week[];
-        if (Array.isArray(cached) && cached.length) {
+        const parsed = JSON.parse(raw);
+        const cached = Array.isArray(parsed) ? validWeeks(parsed).weeks : [];
+        if (cached.length) {
           setWeeks(sortWeeks(cached));
           setSource("cache");
         }
