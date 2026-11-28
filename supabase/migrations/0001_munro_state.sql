@@ -9,3 +9,7 @@ create table if not exists public.munro_state (
 );
 
 alter table public.munro_state enable row level security;
+
+-- Newer Supabase projects don't grant Data API access on new tables by default.
+-- Only the server's service role gets read/write; anon and authenticated get nothing.
+grant select, insert, update on table public.munro_state to service_role;
