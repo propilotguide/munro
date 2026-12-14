@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import MoveSkip from "@/components/MoveSkip";
 import Nav from "@/components/Nav";
 import { usePlan } from "@/lib/plan-store";
 import { FLEX_NOTES, TIME_OPTIONS, type TimeOption, estimateMinutes, flexSession, formatDate, targetFor, todayISO, weeksToRace } from "@/lib/coach";
@@ -76,6 +77,7 @@ export default function Today() {
           ) : (
             <Link href={`/session/${session.id}?m=${minutes}`} className="btn light">Start session</Link>
           )}
+          {!done && <MoveSkip session={session} week={week} today={today} dark />}
         </section>
 
         {core.length > 0 ? (
@@ -109,7 +111,7 @@ export default function Today() {
           </Link>
           <Link href="/week" className="stat">
             This week
-            <b>{week.sessions.filter((s) => !s.optional && state.logs[s.id]?.finishedAt).length} / {week.sessions.filter((s) => !s.optional).length}</b>
+            <b>{week.sessions.filter((s) => !s.optional && !s.skipped && state.logs[s.id]?.finishedAt).length} / {week.sessions.filter((s) => !s.optional && !s.skipped).length}</b>
             <span>main sessions done</span>
           </Link>
         </div>

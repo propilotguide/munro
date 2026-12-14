@@ -1,4 +1,4 @@
-import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem } from "./types";
+import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem, Week } from "./types";
 
 export const TIME_OPTIONS = [15, 25, 40, 60] as const;
 export type TimeOption = (typeof TIME_OPTIONS)[number];
@@ -176,4 +176,55 @@ export function formatDate(iso: string): string {
 export function fmtClock(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** A phase counts as running when its name says run or jog (e.g. "Easy jog", "Run 20 min"), not walk. */
+export function isRunPhase(name: string): boolean {
+  return /\b(run|running|jog|jogging)\b/i.test(name) && !/\bwalk/i.test(name);
+}
+
+/** Longest single run phase finished among the first `phasesDone` phases of a timed block. */
+export function longestRunIn(item: TimedItem, phasesDone: number): number {
+  const n = item.phases.length;
+  let best = 0;
+  for (let i = 0; i < Math.min(phasesDone, n * item.rounds); i++) {
+    const p = item.phases[i % n];
+    if (isRunPhase(p.name)) best = Math.max(best, p.sec);
+  }
+  return best;
+}
+
+/** Longest continuous run logged anywhere, in seconds. */
+export function longestRunSec(logs: Record<string, SessionLog>): number {
+  let best = 0;
+  for (const l of Object.values(logs)) for (const t of l.timed ?? []) best = Math.max(best, t.longestRunSec ?? 0);
+  return best;
+}
+
+/** "12 min" for whole minutes, else "2:30 min". */
+export function fmtMinutes(sec: number): string {
+  return sec % 60 === 0 ? `${sec / 60} min` : `${fmtClock(sec)} min`;
+}
+
+/** Waypoints of the route drawn on the Climb tab: start, end of B1, B2, B3, taper, summit. */
+export const ROUTE: [number, number][] = [[0, 130], [60, 118], [120, 92], [180, 70], [240, 44], [290, 14]];
+export const ROUTE_STAGES = ["B1 Found.", "B2 Build", "B3 Sharpen", "Taper", "Race"] as const;
+
+/**
+ * Where Kyle is on the route. Blocks 1–3 each fill one segment; the taper fills the last two,
+ * so the marker reaches the summit flag on race day.
+ */
+export function routePosition(week: Week, isoToday: string): { x: number; y: number; stage: number } {
+  const day = (iso: string) => new Date(iso + "T12:00:00").getTime() / 86400000;
+  if (isoToday >= week.raceDate) return { x: ROUTE[5][0], y: ROUTE[5][1], stage: 4 };
+  const m = week.block.match(/block\s*(\d)/i);
+  const stage = /taper/i.test(week.block) ? 3 : m ? Math.min(3, Math.max(0, Number(m[1]) - 1)) : 0;
+  const into = Math.min(7, Math.max(0, day(isoToday) - day(week.startDate)));
+  const frac = Math.min(1, Math.max(0, (week.week - 1 + into / 7) / Math.max(1, week.blockWeeks)));
+  const t = stage < 3 ? stage + frac : 3 + 2 * frac; // position along the polyline, 0 to 5
+  const i = Math.min(4, Math.floor(t));
+  const f = t - i;
+  const [x0, y0] = ROUTE[i];
+  const [x1, y1] = ROUTE[i + 1];
+  return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, stage };
 }

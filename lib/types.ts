@@ -58,6 +58,9 @@ export interface Session {
   groups: Superset[];
   /** Minutes this session adds to the week's totals once done. */
   tally?: { easy?: number; run?: number; mobility?: number };
+  /** Set by the app when Kyle moves or skips a session (see lib/schedule.ts). Never stored in the plan. */
+  movedFrom?: string;
+  skipped?: boolean;
 }
 
 /** One week of the plan, stored as a row in Supabase (munro_plan). */
@@ -83,6 +86,14 @@ export interface SetLog {
   done: boolean;
 }
 
+/** How far a timed block got before moving on (only fully completed phases count). */
+export interface TimedLog {
+  itemId: string;
+  phasesDone: number;
+  /** Longest run or jog phase finished in this block, in seconds (0 if none). */
+  longestRunSec: number;
+}
+
 export type Feel = "easy" | "right" | "hard" | "wrecked";
 
 export interface SessionLog {
@@ -91,6 +102,7 @@ export interface SessionLog {
   finishedAt?: string;
   minutesChosen: number;
   sets: SetLog[];
+  timed?: TimedLog[];
   feel?: Feel;
   notes?: string;
 }
@@ -100,8 +112,18 @@ export interface WeighIn {
   lb: number;
 }
 
+/** Kyle's own change to a planned session: a new date, or skipped. Keyed by session id. */
+export interface SessionChange {
+  date?: string; // ISO date it was moved to
+  skipped?: boolean;
+  /** True when the app skipped an optional session to make room for a moved main one. */
+  auto?: boolean;
+  at: string; // when the change was made (for merging device and server copies)
+}
+
 export interface AppState {
   version: 1;
   logs: Record<string, SessionLog>;
   weighIns: WeighIn[];
+  changes?: Record<string, SessionChange>;
 }

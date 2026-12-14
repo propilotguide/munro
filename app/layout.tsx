@@ -21,11 +21,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <PlanProvider>
-          <StoreProvider>
+        <StoreProvider>
+          <PlanProvider>
             <div className="app">{children}</div>
-          </StoreProvider>
-        </PlanProvider>
+          </PlanProvider>
+        </StoreProvider>
       </body>
     </html>
   );
