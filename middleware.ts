@@ -9,6 +9,8 @@ export function middleware(req: NextRequest) {
   if (!code) return NextResponse.next();
   const { pathname } = req.nextUrl;
   if (pathname.startsWith("/unlock") || pathname.startsWith("/api/unlock")) return NextResponse.next();
+  // Calendar apps can't type a passcode; the feed checks its own secret token instead.
+  if (pathname.startsWith("/api/calendar/")) return NextResponse.next();
   if (req.cookies.get("munro_pass")?.value === code) return NextResponse.next();
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "locked" }, { status: 401 });
   const url = req.nextUrl.clone();
