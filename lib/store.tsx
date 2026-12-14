@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { AppState, SessionLog, WeighIn } from "./types";
+import { mergeChanges } from "./schedule";
+import type { AppState, SessionChange, SessionLog, WeighIn } from "./types";
 
 const KEY = "munro:state:v1";
 const EMPTY: AppState = { version: 1, logs: {}, weighIns: [{ date: "2026-11-07", lb: 275 }] };
@@ -12,6 +13,8 @@ interface Store {
   synced: boolean; // true when the server (Supabase) is storing data too
   saveLog: (log: SessionLog) => void;
   addWeighIn: (w: WeighIn) => void;
+  /** Save moves/skips for one or more sessions (see lib/schedule.ts). */
+  setChanges: (c: Record<string, SessionChange>) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -48,7 +51,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setSynced(true);
         if (remote.state) {
           // Merge: keep whichever copy of each log finished last; union weigh-ins by date.
-          const merged: AppState = { version: 1, logs: { ...remote.state.logs }, weighIns: [] };
+          const merged: AppState = { version: 1, logs: { ...remote.state.logs }, weighIns: [], changes: mergeChanges(remote.state.changes, local.changes) };
           for (const [id, l] of Object.entries(local.logs)) {
             const r = merged.logs[id];
             if (!r || (l.finishedAt ?? l.startedAt) > (r.finishedAt ?? r.startedAt)) merged.logs[id] = l;
@@ -95,7 +98,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [persist]
   );
 
-  return <Ctx.Provider value={{ state, ready, synced, saveLog, addWeighIn }}>{children}</Ctx.Provider>;
+  const setChanges = useCallback(
+    (c: Record<string, SessionChange>) =>
+      setState((prev) => {
+        const next = { ...prev, changes: { ...(prev.changes ?? {}), ...c } };
+        persist(next);
+        return next;
+      }),
+    [persist]
+  );
+
+  return <Ctx.Provider value={{ state, ready, synced, saveLog, addWeighIn, setChanges }}>{children}</Ctx.Provider>;
 }
 
 export function useStore(): Store {

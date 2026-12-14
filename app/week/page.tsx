@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import MoveSkip from "@/components/MoveSkip";
 import Nav from "@/components/Nav";
 import { usePlan, useToday } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
@@ -9,13 +11,14 @@ export default function Week() {
   const { state, synced } = useStore();
   const { weekFor } = usePlan();
   const today = useToday();
+  const [openId, setOpenId] = useState<string | null>(null);
   if (!today) return null;
   const week = weekFor(today);
   const sessions = week.sessions;
   const doneIds = new Set(Object.values(state.logs).filter((l) => l.finishedAt).map((l) => l.sessionId));
 
   const total = (k: "easy" | "run" | "mobility", onlyDone: boolean) =>
-    sessions.filter((s) => !onlyDone || doneIds.has(s.id)).reduce((a, s) => a + (s.tally?.[k] ?? 0), 0);
+    sessions.filter((s) => !s.skipped && (!onlyDone || doneIds.has(s.id))).reduce((a, s) => a + (s.tally?.[k] ?? 0), 0);
   const easyPlanned = total("easy", false);
   const easyDone = total("easy", true);
   const runPlanned = total("run", false);
@@ -44,8 +47,9 @@ export default function Week() {
 
         {sessions.map((s) => {
           const done = doneIds.has(s.id);
+          const openRow = openId === s.id;
           return (
-            <Link key={s.id} href={done ? "/log" : `/session/${s.id}`} style={{ display: "flex", gap: 12, alignItems: "stretch" }}>
+            <div key={s.id} style={{ display: "flex", gap: 12, alignItems: "stretch" }}>
               <div style={{ width: 40, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
                 <span style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>{s.dow}</span>
                 <span className="display" style={{ fontSize: 18, fontWeight: 700 }}>{Number(s.date.slice(8))}</span>
@@ -57,19 +61,31 @@ export default function Week() {
                   padding: "10px 12px",
                   display: "flex",
                   flexDirection: "column",
-                  gap: 3,
-                  background: s.optional ? "transparent" : "var(--card)",
-                  border: s.optional ? "1px dashed #b9c0bb" : "none",
-                  opacity: done ? 0.6 : 1,
+                  gap: 6,
+                  background: s.optional || s.skipped ? "transparent" : "var(--card)",
+                  border: s.optional || s.skipped ? "1px dashed #b9c0bb" : "none",
+                  opacity: done || s.skipped ? 0.6 : 1,
                 }}
               >
-                <div className="row">
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{done ? "✓ " : ""}{s.title}</span>
-                  <span className={`tag ${s.kind}`}>{s.kind}</span>
-                </div>
-                <div className="small">{s.window} · {s.location} · {s.optional ? "optional" : `${s.minutes} min`}</div>
+                <Link href={done ? "/log" : `/session/${s.id}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <div className="row">
+                    <span style={{ fontWeight: 600, fontSize: 14, textDecoration: s.skipped ? "line-through" : undefined }}>{done ? "✓ " : ""}{s.title}</span>
+                    <span className={`tag ${s.kind}`}>{s.skipped ? "Skipped" : s.kind}</span>
+                  </div>
+                  <div className="small">
+                    {s.window} · {s.location} · {s.optional ? "optional" : `${s.minutes} min`}
+                    {s.movedFrom ? ` · moved from ${new Date(s.movedFrom + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}` : ""}
+                  </div>
+                </Link>
+                {!done && (openRow || s.skipped || s.movedFrom) ? (
+                  <MoveSkip session={s} week={week} today={today} />
+                ) : !done ? (
+                  <button className="small" style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: "var(--heather)", fontWeight: 600 }} onClick={() => setOpenId(s.id)}>
+                    Move or skip
+                  </button>
+                ) : null}
               </div>
-            </Link>
+            </div>
           );
         })}
       </main>

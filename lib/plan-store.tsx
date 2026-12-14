@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { WEEK1 } from "./plan";
+import { applyChanges } from "./schedule";
+import { useStore } from "./store";
 import { validWeeks } from "./validate";
 import type { Session, Week } from "./types";
 
@@ -24,8 +26,10 @@ function sortWeeks(ws: Week[]) {
 }
 
 export function PlanProvider({ children }: { children: React.ReactNode }) {
-  const [weeks, setWeeks] = useState<Week[]>([WEEK1]);
+  const [planWeeks, setWeeks] = useState<Week[]>([WEEK1]);
   const [source, setSource] = useState<PlanStore["source"]>("built-in");
+  const { state } = useStore();
+  const changes = state.changes;
 
   useEffect(() => {
     try {
@@ -54,19 +58,22 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<PlanStore>(() => {
+    // Kyle's moves and skips are applied on top of the plan everywhere in the app.
+    const weeks = planWeeks.map((w) => applyChanges(w, changes));
     const weekFor = (iso: string) =>
       weeks.find((w) => w.startDate <= iso && iso <= w.endDate) ?? weeks.find((w) => w.startDate > iso) ?? weeks[weeks.length - 1];
     const all = weeks.flatMap((w) => w.sessions.map((s) => ({ s, w })));
     const getSession = (id: string) => all.find((x) => x.s.id === id)?.s;
     const sessionForDate = (iso: string) => {
-      const exact = all.find((x) => x.s.date === iso);
+      // Today's session (a main one beats an optional one); skipped sessions don't show here.
+      const exact = all.filter((x) => x.s.date === iso && !x.s.skipped).sort((a, b) => Number(a.s.optional) - Number(b.s.optional))[0];
       if (exact) return { session: exact.s, week: exact.w, isToday: true };
-      const next = all.filter((x) => x.s.date > iso && !x.s.optional).sort((a, b) => (a.s.date < b.s.date ? -1 : 1))[0];
+      const next = all.filter((x) => x.s.date > iso && !x.s.optional && !x.s.skipped).sort((a, b) => (a.s.date < b.s.date ? -1 : 1))[0];
       const fallback = next ?? all[all.length - 1];
       return { session: fallback.s, week: fallback.w, isToday: false };
     };
     return { weeks, source, weekFor, getSession, sessionForDate };
-  }, [weeks, source]);
+  }, [planWeeks, changes, source]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

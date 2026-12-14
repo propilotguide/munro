@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { flexSession, fmtClock, targetFor, type TimeOption, TIME_OPTIONS } from "@/lib/coach";
+import { flexSession, fmtClock, longestRunIn, targetFor, type TimeOption, TIME_OPTIONS } from "@/lib/coach";
 import { usePlan } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
-import type { SessionLog, SetItem, SetLog, TimedItem } from "@/lib/types";
+import type { SessionLog, SetItem, SetLog, TimedItem, TimedLog } from "@/lib/types";
 
 type Step =
   | { kind: "set"; item: SetItem; set: number; group: string }
@@ -176,13 +176,27 @@ function Player() {
     saveLog(next);
   };
 
-  const advance = () => {
-    if (idx < steps.length - 1) setIdx(idx + 1);
-    else finish();
+  // Record how far the current timed block got (fully completed phases only).
+  const withTimed = (cur: SessionLog): SessionLog => {
+    if (step.kind !== "timed") return cur;
+    const n = step.item.phases.length;
+    const phasesDone = Math.min(n * step.item.rounds, (round - 1) * n + phaseIdx + (left === 0 ? 1 : 0));
+    const prev = cur.timed?.find((t) => t.itemId === step.item.id);
+    if (phasesDone === 0 || (prev && prev.phasesDone >= phasesDone)) return cur;
+    const entry: TimedLog = { itemId: step.item.id, phasesDone, longestRunSec: longestRunIn(step.item, phasesDone) };
+    return { ...cur, timed: [...(cur.timed ?? []).filter((t) => t.itemId !== entry.itemId), entry] };
   };
 
-  const finish = () => {
-    const next = { ...log, finishedAt: new Date().toISOString() };
+  // `cur` is passed through so a set logged just before finishing isn't lost.
+  const advance = (cur: SessionLog = log) => {
+    const next = withTimed(cur);
+    if (next !== cur) persist(next);
+    if (idx < steps.length - 1) setIdx(idx + 1);
+    else finish(next);
+  };
+
+  const finish = (cur: SessionLog = log) => {
+    const next = { ...withTimed(cur), finishedAt: new Date().toISOString() };
     persist(next);
     router.push(`/checkin/${session.id}`);
   };
@@ -191,9 +205,10 @@ function Player() {
     if (step.kind !== "set") return;
     const entry: SetLog = { itemId: step.item.id, set: step.set, weight: weight ? Number(weight) : undefined, reps: reps ? Number(reps) : undefined, effort, done: true };
     const others = log.sets.filter((s) => !(s.itemId === entry.itemId && s.set === entry.set));
-    persist({ ...log, sets: [...others, entry] });
+    const next = { ...log, sets: [...others, entry] };
+    persist(next);
     if (step.item.restSec > 0) setRest(step.item.restSec);
-    advance();
+    advance(next);
   };
 
   const nextStep = steps[idx + 1];
@@ -283,7 +298,7 @@ function Player() {
             )}
             <div className="grid2" style={{ width: "100%" }}>
               <button className={`chip dark ${running ? "" : "on"}`} onClick={() => setRunning(!running)}>{running ? "Pause" : left === 0 ? "Done ✓" : "Start"}</button>
-              <button className="chip dark" onClick={advance}>Skip ahead</button>
+              <button className="chip dark" onClick={() => advance()}>Skip ahead</button>
             </div>
           </div>
 
@@ -294,13 +309,13 @@ function Player() {
             </div>
           )}
 
-          <button className="btn dark" style={{ height: 56 }} onClick={advance}>{idx < steps.length - 1 ? "Next" : "Finish"}</button>
+          <button className="btn dark" style={{ height: 56 }} onClick={() => advance()}>{idx < steps.length - 1 ? "Next" : "Finish"}</button>
         </>
       )}
 
       <div className="small" style={{ textAlign: "center" }}>Next: {nextLabel}</div>
       {idx < steps.length - 1 && (
-        <button className="btn ghost" style={{ height: 44, fontSize: 14 }} onClick={finish}>End session early</button>
+        <button className="btn ghost" style={{ height: 44, fontSize: 14 }} onClick={() => finish()}>End session early</button>
       )}
     </main>
   );
