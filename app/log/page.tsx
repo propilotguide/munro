@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Nav from "@/components/Nav";
-import { todayISO } from "@/lib/coach";
+import { fmtSet, todayISO } from "@/lib/coach";
 import { usePlan } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 
@@ -30,7 +30,7 @@ export default function Log() {
     const byItem = new Map<string, string[]>();
     for (const st of l.sets.filter((x) => x.done).sort((a, b) => a.set - b.set)) {
       const arr = byItem.get(st.itemId) ?? [];
-      arr.push(`${st.weight ? `${st.weight}×` : ""}${st.reps ?? "?"} @${st.effort ?? "?"}`);
+      arr.push(fmtSet(st));
       byItem.set(st.itemId, arr);
     }
     const items = s.groups.flatMap((g) => g.items);

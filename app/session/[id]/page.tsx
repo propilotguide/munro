@@ -3,26 +3,31 @@
 import Link from "next/link";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { flexSession, fmtClock, longestRunIn, targetFor, type TimeOption, TIME_OPTIONS } from "@/lib/coach";
+import { flexSession, fmtClock, fmtSet, longestRunIn, previousSets, RIR_HINT, RIR_OPTIONS, targetFor, targetRir, type TimeOption, TIME_OPTIONS } from "@/lib/coach";
 import { usePlan } from "@/lib/plan-store";
 import { useStore } from "@/lib/store";
 import type { SessionLog, SetItem, SetLog, TimedItem, TimedLog } from "@/lib/types";
 
 type Step =
-  | { kind: "set"; item: SetItem; set: number; group: string }
-  | { kind: "timed"; item: TimedItem; group: string };
+  | { kind: "set"; item: SetItem; set: number; group: string; groupIdx: number; lifts: SetItem[]; rounds: number }
+  | { kind: "timed"; item: TimedItem; group: string; groupIdx: number };
 
+/** Supersets and circuits run round by round: A1 set 1, A2 set 1, A1 set 2, … */
 function buildSteps(groups: { label: string; items: (SetItem | TimedItem)[] }[]): Step[] {
   const steps: Step[] = [];
-  for (const g of groups) {
+  groups.forEach((g, groupIdx) => {
     const timed = g.items.filter((i): i is TimedItem => i.type === "timed");
-    timed.forEach((t) => steps.push({ kind: "timed", item: t, group: g.label }));
+    timed.forEach((t) => steps.push({ kind: "timed", item: t, group: g.label, groupIdx }));
     const lifts = g.items.filter((i): i is SetItem => i.type === "sets");
-    const maxSets = Math.max(0, ...lifts.map((l) => l.sets));
-    for (let s = 1; s <= maxSets; s++) for (const l of lifts) if (l.sets >= s) steps.push({ kind: "set", item: l, set: s, group: g.label });
-  }
+    const rounds = Math.max(0, ...lifts.map((l) => l.sets));
+    for (let s = 1; s <= rounds; s++) for (const l of lifts) if (l.sets >= s) steps.push({ kind: "set", item: l, set: s, group: g.label, groupIdx, lifts, rounds });
+  });
   return steps;
 }
+
+/** One color per group, so a superset's exercises share a side bar. */
+const GROUP_COLORS = ["var(--heather)", "var(--moss)", "var(--ember)", "var(--slate)"];
+const groupColor = (i: number) => GROUP_COLORS[i % GROUP_COLORS.length];
 
 function firstInt(s: string): number | undefined {
   const m = s.match(/\d+/);
@@ -70,7 +75,7 @@ function Player() {
   const [idx, setIdx] = useState(0);
   const [weight, setWeight] = useState("");
   const [reps, setReps] = useState("");
-  const [effort, setEffort] = useState(7);
+  const [rir, setRir] = useState(3);
   const [rest, setRest] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
 
@@ -126,7 +131,7 @@ function Player() {
     const prev = log?.sets.find((s) => s.itemId === step.item.id && s.set === step.set - 1);
     setWeight(String(prev?.weight ?? t.weight ?? ""));
     setReps(String(prev?.reps ?? firstInt(t.reps) ?? ""));
-    setEffort(step.item.effort);
+    setRir(targetRir(step.item));
   }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset timed-block state when the step changes.
@@ -203,7 +208,7 @@ function Player() {
 
   const logSet = () => {
     if (step.kind !== "set") return;
-    const entry: SetLog = { itemId: step.item.id, set: step.set, weight: weight ? Number(weight) : undefined, reps: reps ? Number(reps) : undefined, effort, done: true };
+    const entry: SetLog = { itemId: step.item.id, set: step.set, weight: weight ? Number(weight) : undefined, reps: reps ? Number(reps) : undefined, rir, effort: 10 - rir, done: true };
     const others = log.sets.filter((s) => !(s.itemId === entry.itemId && s.set === entry.set));
     const next = { ...log, sets: [...others, entry] };
     persist(next);
@@ -214,6 +219,8 @@ function Player() {
   const nextStep = steps[idx + 1];
   const nextLabel = nextStep ? (nextStep.kind === "set" ? `${nextStep.item.label} · ${nextStep.item.name}, set ${nextStep.set}` : nextStep.item.name) : "Finish and check in";
   const target = step.kind === "set" ? targetFor(step.item, state.logs, id) : null;
+  const prev = step.kind === "set" ? previousSets(step.item.id, state.logs, id) : null;
+  const doneInSession = (itemId: string, set: number) => log.sets.some((s) => s.itemId === itemId && s.set === set && s.done);
   const timedTotal = step.kind === "timed" ? step.item.phases.reduce((a, p) => a + p.sec, 0) * step.item.rounds : 0;
 
   return (
@@ -248,6 +255,34 @@ function Player() {
 
       {step.kind === "set" ? (
         <>
+          {step.lifts.length > 1 && (
+            <section className="group-card" style={{ borderLeftColor: groupColor(step.groupIdx) }} aria-label={`${step.group}, round ${step.set} of ${step.rounds}`}>
+              <div className="row">
+                <span className="eyebrow" style={{ color: groupColor(step.groupIdx) }}>{step.group}</span>
+                <span className="small" style={{ fontWeight: 600, color: "var(--ink)" }}>Round {step.set} of {step.rounds}</span>
+              </div>
+              {step.lifts.map((l) => {
+                const now = l.id === step.item.id;
+                const done = doneInSession(l.id, step.set);
+                const sitsOut = l.sets < step.set;
+                return (
+                  <div key={l.id} className={`group-item ${now ? "now" : ""}`}>
+                    <span className="group-label" style={{ background: now ? groupColor(step.groupIdx) : undefined }}>{l.label}</span>
+                    <span style={{ flex: 1 }}>{l.name}</span>
+                    <span className="small" aria-label={done ? "done this round" : now ? "now" : sitsOut ? "no set this round" : "up next"}>
+                      {done ? "✓" : now ? "Now" : sitsOut ? "—" : ""}
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="rounds" aria-hidden="true">
+                {Array.from({ length: step.rounds }, (_, r) => (
+                  <div key={r} style={{ background: r + 1 < step.set || (r + 1 === step.set && step.lifts.every((l) => l.sets < r + 1 || doneInSession(l.id, r + 1))) ? groupColor(step.groupIdx) : r + 1 === step.set ? "var(--heather-soft)" : undefined }} />
+                ))}
+              </div>
+            </section>
+          )}
+
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div className="eyebrow" style={{ color: "var(--heather)" }}>{step.item.label} · {step.item.core ? "Core lift" : "Accessory"}</div>
             <h1 className="title" style={{ fontSize: 26 }}>{step.item.name}</h1>
@@ -258,7 +293,25 @@ function Player() {
           <div className="grid3">
             <div className="stat">Target<b>{target?.load.replace("/hand", "")}</b></div>
             <div className="stat">Reps<b>{target?.reps}</b></div>
-            <div className="stat">Effort<b>{step.item.effort} / 10</b></div>
+            <div className="stat">In reserve<b>~{targetRir(step.item)} reps</b></div>
+          </div>
+
+          <div className="card" style={{ gap: 6 }}>
+            <div className="row">
+              <span className="small" style={{ fontWeight: 600 }}>Last time{prev ? ` · ${new Date(prev.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
+            </div>
+            {prev ? (
+              <div className="prev-sets">
+                {prev.sets.map((s) => (
+                  <span key={s.set} className={`prev-set ${s.set === step.set ? "on" : ""}`}>
+                    <span className="small">Set {s.set}</span>
+                    <b>{fmtSet(s)}</b>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="small">First time logging this lift. Start at the target.</div>
+            )}
           </div>
 
           <div className="card">
@@ -268,12 +321,16 @@ function Player() {
               )}
               <label className="field">{step.item.reps.includes(" s") ? "Seconds done" : "Reps done"}<input inputMode="numeric" type="number" value={reps} onChange={(e) => setReps(e.target.value)} /></label>
             </div>
-            <div className="small">How hard was it?</div>
-            <div className="grid5">
-              {[5, 6, 7, 8, 9].map((n) => (
-                <button key={n} className={`chip ${n === effort ? "on" : ""}`} onClick={() => setEffort(n)} aria-pressed={n === effort}>{n}</button>
+            <div className="row">
+              <span className="small" style={{ fontWeight: 600 }}>Reps left in the tank</span>
+              <span className="small">Target ~{targetRir(step.item)}</span>
+            </div>
+            <div className="grid5" role="group" aria-label="Reps in reserve">
+              {RIR_OPTIONS.map((n) => (
+                <button key={n} className={`chip ${n === rir ? "on" : ""}`} onClick={() => setRir(n)} aria-pressed={n === rir}>{n === 4 ? "4+" : n}</button>
               ))}
             </div>
+            <div className="small">{RIR_HINT[rir]}</div>
           </div>
 
           <button className="btn dark" style={{ height: 56 }} onClick={logSet}>

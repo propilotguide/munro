@@ -82,7 +82,10 @@ export interface SetLog {
   set: number;
   weight?: number;
   reps?: number;
+  /** Effort out of 10. Since RIR logging, saved as 10 − rir so older readers keep working. */
   effort?: number;
+  /** Reps in reserve: how many more clean reps were left (0–4, where 4 means 4 or more). */
+  rir?: number;
   done: boolean;
 }
 

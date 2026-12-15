@@ -94,6 +94,42 @@ export interface Target {
   note?: string;
 }
 
+/** Reps in reserve for a logged set: the RIR tap if present, else derived from effort (effort 8 ≈ 2 RIR). */
+export function rirOf(s: { rir?: number; effort?: number }): number {
+  if (typeof s.rir === "number") return s.rir;
+  if (typeof s.effort === "number") return Math.max(0, Math.min(4, 10 - s.effort));
+  return 3;
+}
+
+/** Planned reps in reserve for an item, from its target effort (7/10 → 3 RIR). */
+export function targetRir(item: SetItem): number {
+  return Math.max(0, Math.min(4, 10 - item.effort));
+}
+
+export const RIR_OPTIONS = [0, 1, 2, 3, 4] as const;
+export const RIR_HINT: Record<number, string> = {
+  0: "Nothing left. Couldn't do another clean rep.",
+  1: "One more clean rep in the tank.",
+  2: "Two more. The sweet spot for core lifts.",
+  3: "Three more. Solid, controlled work.",
+  4: "Four or more. Felt light.",
+};
+
+/** Short display for a logged set: "40×8 · 2 RIR". */
+export function fmtSet(s: { weight?: number; reps?: number; rir?: number; effort?: number }): string {
+  const w = s.weight ? `${s.weight}×` : "";
+  const r = s.reps ?? "?";
+  const left = typeof s.rir === "number" || typeof s.effort === "number" ? ` · ${rirOf(s) >= 4 ? "4+" : rirOf(s)} RIR` : "";
+  return `${w}${r}${left}`;
+}
+
+/** The most recent finished session that logged this item, for "Last time" on the set screen. */
+export function previousSets(itemId: string, logs: Record<string, SessionLog>, beforeSessionId?: string): { date: string; sets: SessionLog["sets"] } | null {
+  const last = lastLogFor(itemId, logs, beforeSessionId);
+  if (!last) return null;
+  return { date: last.log.finishedAt!.slice(0, 10), sets: [...last.sets].sort((a, b) => a.set - b.set) };
+}
+
 function lastLogFor(itemId: string, logs: Record<string, SessionLog>, beforeSessionId?: string): { log: SessionLog; sets: SessionLog["sets"] } | null {
   const done = Object.values(logs)
     .filter((l) => l.finishedAt && l.sessionId !== beforeSessionId && l.sets.some((s) => s.itemId === itemId && s.done))
@@ -104,7 +140,7 @@ function lastLogFor(itemId: string, logs: Record<string, SessionLog>, beforeSess
 
 /**
  * Double progression on core lifts: when every set hits the top of the range at
- * about 2 reps in reserve (effort ≤ 8), add load and reset to the bottom.
+ * about 2 reps in reserve (RIR ≥ 2, i.e. effort ≤ 8), add load and reset to the bottom.
  * The post-session check-in (feel) nudges the call.
  */
 export function targetFor(item: SetItem, logs: Record<string, SessionLog>, sessionId?: string): Target {
@@ -118,7 +154,7 @@ export function targetFor(item: SetItem, logs: Record<string, SessionLog>, sessi
   const reps = last.sets.map((s) => s.reps ?? 0);
   const minReps = Math.min(...reps);
   const allTop = reps.every((r) => r >= hi);
-  const effortOk = last.sets.every((s) => (s.effort ?? 7) <= 8);
+  const effortOk = last.sets.every((s) => rirOf(s) >= 2);
   const feel: Feel = last.log.feel ?? "right";
   const per = item.reps.includes("/leg") ? "/leg" : item.reps.includes("/side") ? "/side" : "";
   const unit = item.load.includes("/hand") ? " lb/hand" : item.load.includes("sandbag") ? " lb sandbag" : " lb";

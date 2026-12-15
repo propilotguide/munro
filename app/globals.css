@@ -12,6 +12,7 @@
   --moss: #2f6b4f;
   --moss-soft: #e2eee6;
   --ember: #b5541e;
+  --slate: #2f5d7c;
   --dark-muted: #c3c9c5;
   --dark-line: #34403a;
   --radius: 16px;
@@ -88,3 +89,18 @@ h1.title { margin: 2px 0 0; font-size: 28px; font-weight: 700; line-height: 1.1;
 .ring { font-family: var(--font-grotesk), sans-serif; font-size: 56px; font-weight: 700; text-align: center; line-height: 1; }
 .moves { margin: 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
 .iconbtn { width: 44px; height: 44px; border-radius: 22px; background: var(--card); display: flex; align-items: center; justify-content: center; border: none; }
+
+/* Superset / circuit panel in the session player */
+.group-card { background: var(--card); border-radius: var(--radius); border-left: 6px solid var(--heather); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.group-item { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.group-item.now { color: var(--ink); font-weight: 600; }
+.group-label { min-width: 30px; height: 24px; border-radius: 8px; background: #e4e6e3; color: var(--ink); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+.group-item.now .group-label { color: #fff; }
+.rounds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.rounds > div { height: 4px; border-radius: 2px; background: var(--line); }
+
+/* Last time's sets */
+.prev-sets { display: flex; flex-wrap: wrap; gap: 6px; }
+.prev-set { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; background: var(--mist); font-size: 14px; }
+.prev-set b { font-family: var(--font-grotesk), sans-serif; font-weight: 600; }
+.prev-set.on { background: var(--heather-soft); }
