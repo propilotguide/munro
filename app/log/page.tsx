@@ -61,7 +61,7 @@ export default function Log() {
 
         <section className="card">
           <h2 className="display">Sessions</h2>
-          {logs.length === 0 && <div className="small">Nothing logged yet. Your first session is on the Today tab.</div>}
+          {logs.length === 0 && <div className="small">Nothing logged yet. Pick a workout on the Today tab to start.</div>}
           {logs.map((l) => {
             const s = getSession(l.sessionId);
             return (

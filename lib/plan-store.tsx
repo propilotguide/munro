@@ -10,13 +10,8 @@ import type { Session, Week } from "./types";
 const KEY = "munro:plan:v1";
 
 interface PlanStore {
-  weeks: Week[];
-  source: "database" | "cache" | "built-in";
-  /** The week that contains `iso`, else the next upcoming week, else the latest. */
-  weekFor: (iso: string) => Week;
+  /** Any session: one Kyle chose, or one from the old weekly plan (kept so past logs still read right). */
   getSession: (id: string) => Session | undefined;
-  /** Today's session, or the next main one if today has none. */
-  sessionForDate: (iso: string) => { session: Session; week: Week; isToday: boolean };
 }
 
 const Ctx = createContext<PlanStore | null>(null);
@@ -27,9 +22,8 @@ function sortWeeks(ws: Week[]) {
 
 export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [planWeeks, setWeeks] = useState<Week[]>([WEEK1]);
-  const [source, setSource] = useState<PlanStore["source"]>("built-in");
   const { state } = useStore();
-  const changes = state.changes;
+  const { changes, picks } = state;
 
   useEffect(() => {
     try {
@@ -39,7 +33,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         const cached = Array.isArray(parsed) ? validWeeks(parsed).weeks : [];
         if (cached.length) {
           setWeeks(sortWeeks(cached));
-          setSource("cache");
         }
       }
     } catch {}
@@ -49,7 +42,6 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         if (!j?.configured || !j.weeks?.length) return;
         const ws = sortWeeks(j.weeks);
         setWeeks(ws);
-        setSource("database");
         try {
           localStorage.setItem(KEY, JSON.stringify(ws));
         } catch {}
@@ -58,22 +50,9 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<PlanStore>(() => {
-    // Kyle's moves and skips are applied on top of the plan everywhere in the app.
-    const weeks = planWeeks.map((w) => applyChanges(w, changes));
-    const weekFor = (iso: string) =>
-      weeks.find((w) => w.startDate <= iso && iso <= w.endDate) ?? weeks.find((w) => w.startDate > iso) ?? weeks[weeks.length - 1];
-    const all = weeks.flatMap((w) => w.sessions.map((s) => ({ s, w })));
-    const getSession = (id: string) => all.find((x) => x.s.id === id)?.s;
-    const sessionForDate = (iso: string) => {
-      // Today's session (a main one beats an optional one); skipped sessions don't show here.
-      const exact = all.filter((x) => x.s.date === iso && !x.s.skipped).sort((a, b) => Number(a.s.optional) - Number(b.s.optional))[0];
-      if (exact) return { session: exact.s, week: exact.w, isToday: true };
-      const next = all.filter((x) => x.s.date > iso && !x.s.optional && !x.s.skipped).sort((a, b) => (a.s.date < b.s.date ? -1 : 1))[0];
-      const fallback = next ?? all[all.length - 1];
-      return { session: fallback.s, week: fallback.w, isToday: false };
-    };
-    return { weeks, source, weekFor, getSession, sessionForDate };
-  }, [planWeeks, changes, source]);
+    const old = new Map(planWeeks.flatMap((w) => applyChanges(w, changes).sessions.map((x) => [x.id, x] as const)));
+    return { getSession: (id) => picks?.[id]?.session ?? old.get(id) };
+  }, [planWeeks, changes, picks]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

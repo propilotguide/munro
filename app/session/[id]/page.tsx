@@ -63,7 +63,7 @@ function Player() {
   const { id } = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
-  const { state, ready, saveLog } = useStore();
+  const { state, ready, loaded, saveLog } = useStore();
   const { getSession } = usePlan();
   const base = getSession(id);
   const m = Number(search.get("m") ?? 60);
@@ -173,7 +173,7 @@ function Player() {
     }
   }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!base) return notFound();
+  if (!base && loaded) return notFound();
   if (!session || !log || !step) return <main className="page no-nav"><div className="sub">Loading…</div></main>;
 
   const persist = (next: SessionLog) => {
@@ -182,10 +182,12 @@ function Player() {
   };
 
   // Record how far the current timed block got (fully completed phases only).
-  const withTimed = (cur: SessionLog): SessionLog => {
+  // `did` means he tapped "Mark done" without using the timer, so the whole block counts.
+  const untouched = step.kind === "timed" && !running && round === 1 && phaseIdx === 0 && left === step.item.phases[0].sec;
+  const withTimed = (cur: SessionLog, did = false): SessionLog => {
     if (step.kind !== "timed") return cur;
     const n = step.item.phases.length;
-    const phasesDone = Math.min(n * step.item.rounds, (round - 1) * n + phaseIdx + (left === 0 ? 1 : 0));
+    const phasesDone = did && untouched ? n * step.item.rounds : Math.min(n * step.item.rounds, (round - 1) * n + phaseIdx + (left === 0 ? 1 : 0));
     const prev = cur.timed?.find((t) => t.itemId === step.item.id);
     if (phasesDone === 0 || (prev && prev.phasesDone >= phasesDone)) return cur;
     const entry: TimedLog = { itemId: step.item.id, phasesDone, longestRunSec: longestRunIn(step.item, phasesDone) };
@@ -193,8 +195,8 @@ function Player() {
   };
 
   // `cur` is passed through so a set logged just before finishing isn't lost.
-  const advance = (cur: SessionLog = log) => {
-    const next = withTimed(cur);
+  const advance = (cur: SessionLog = log, did = false) => {
+    const next = withTimed(cur, did);
     if (next !== cur) persist(next);
     if (idx < steps.length - 1) setIdx(idx + 1);
     else finish(next);
@@ -355,7 +357,7 @@ function Player() {
             )}
             <div className="grid2" style={{ width: "100%" }}>
               <button className={`chip dark ${running ? "" : "on"}`} onClick={() => setRunning(!running)}>{running ? "Pause" : left === 0 ? "Done ✓" : "Start"}</button>
-              <button className="chip dark" onClick={() => advance()}>Skip ahead</button>
+              <button className="chip dark" onClick={() => advance()}>Skip</button>
             </div>
           </div>
 
@@ -366,7 +368,7 @@ function Player() {
             </div>
           )}
 
-          <button className="btn dark" style={{ height: 56 }} onClick={() => advance()}>{idx < steps.length - 1 ? "Next" : "Finish"}</button>
+          <button className="btn dark" style={{ height: 56 }} onClick={() => advance(log, true)}>{untouched ? "Mark done" : idx < steps.length - 1 ? "Next" : "Finish"}</button>
         </>
       )}
 

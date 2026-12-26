@@ -1,4 +1,4 @@
-import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem, Week } from "./types";
+import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem } from "./types";
 
 export const TIME_OPTIONS = [15, 25, 40, 60] as const;
 export type TimeOption = (typeof TIME_OPTIONS)[number];
@@ -170,9 +170,15 @@ export function targetFor(item: SetItem, logs: Record<string, SessionLog>, sessi
   let note = `Same weight, aim for ${r}${per} on every set.`;
 
   if ((allTop && effortOk && feel !== "hard" && feel !== "wrecked") || (feel === "easy" && minReps >= lo + 2)) {
-    w = usedWeight + item.step;
-    r = lo;
-    note = `Up ${item.step} lb. Reset to ${lo}${per} and build back up.`;
+    w = Math.min(item.max ?? Infinity, usedWeight + item.step);
+    if (w > usedWeight) {
+      r = lo;
+      note = `Up ${w - usedWeight} lb. Reset to ${lo}${per} and build back up.`;
+    } else {
+      w = usedWeight;
+      r = lo;
+      note = `Heaviest you have here. Same weight with a 3-second lowering, from ${lo}${per}.`;
+    }
   } else if (feel === "wrecked") {
     w = Math.max(5, usedWeight - item.step);
     r = Math.max(lo, minReps);
@@ -242,25 +248,14 @@ export function fmtMinutes(sec: number): string {
   return sec % 60 === 0 ? `${sec / 60} min` : `${fmtClock(sec)} min`;
 }
 
-/** Waypoints of the route drawn on the Climb tab: start, end of B1, B2, B3, taper, summit. */
+/** Waypoints of the route drawn on the Climb tab, from the first run-walk to the race. */
 export const ROUTE: [number, number][] = [[0, 130], [60, 118], [120, 92], [180, 70], [240, 44], [290, 14]];
-export const ROUTE_STAGES = ["B1 Found.", "B2 Build", "B3 Sharpen", "Taper", "Race"] as const;
 
-/**
- * Where Kyle is on the route. Blocks 1–3 each fill one segment; the taper fills the last two,
- * so the marker reaches the summit flag on race day.
- */
-export function routePosition(week: Week, isoToday: string): { x: number; y: number; stage: number } {
-  const day = (iso: string) => new Date(iso + "T12:00:00").getTime() / 86400000;
-  if (isoToday >= week.raceDate) return { x: ROUTE[5][0], y: ROUTE[5][1], stage: 4 };
-  const m = week.block.match(/block\s*(\d)/i);
-  const stage = /taper/i.test(week.block) ? 3 : m ? Math.min(3, Math.max(0, Number(m[1]) - 1)) : 0;
-  const into = Math.min(7, Math.max(0, day(isoToday) - day(week.startDate)));
-  const frac = Math.min(1, Math.max(0, (week.week - 1 + into / 7) / Math.max(1, week.blockWeeks)));
-  const t = stage < 3 ? stage + frac : 3 + 2 * frac; // position along the polyline, 0 to 5
-  const i = Math.min(4, Math.floor(t));
-  const f = t - i;
+/** Point on the route for progress 0 to 1. */
+export function routePosition(progress: number): { x: number; y: number } {
+  const t = Math.min(1, Math.max(0, progress)) * (ROUTE.length - 1);
+  const i = Math.min(ROUTE.length - 2, Math.floor(t));
   const [x0, y0] = ROUTE[i];
   const [x1, y1] = ROUTE[i + 1];
-  return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, stage };
+  return { x: x0 + (x1 - x0) * (t - i), y: y0 + (y1 - y0) * (t - i) };
 }

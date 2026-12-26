@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { mergeChanges } from "./schedule";
-import type { AppState, SessionChange, SessionLog, WeighIn } from "./types";
+import { mergeNewest } from "./schedule";
+import type { AppState, SessionLog, WeighIn, WorkoutPick } from "./types";
 
 const KEY = "munro:state:v1";
 const EMPTY: AppState = { version: 1, logs: {}, weighIns: [{ date: "2026-11-07", lb: 275 }] };
@@ -10,11 +10,12 @@ const EMPTY: AppState = { version: 1, logs: {}, weighIns: [{ date: "2026-11-07",
 interface Store {
   state: AppState;
   ready: boolean;
+  loaded: boolean; // true once the server copy has been checked too
   synced: boolean; // true when the server (Supabase) is storing data too
   saveLog: (log: SessionLog) => void;
   addWeighIn: (w: WeighIn) => void;
-  /** Save moves/skips for one or more sessions (see lib/schedule.ts). */
-  setChanges: (c: Record<string, SessionChange>) => void;
+  /** Save, change or remove chosen workouts. */
+  setPicks: (p: WorkoutPick[]) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -36,6 +37,7 @@ function writeLocal(s: AppState) {
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(EMPTY);
   const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [synced, setSynced] = useState(false);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -51,7 +53,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setSynced(true);
         if (remote.state) {
           // Merge: keep whichever copy of each log finished last; union weigh-ins by date.
-          const merged: AppState = { version: 1, logs: { ...remote.state.logs }, weighIns: [], changes: mergeChanges(remote.state.changes, local.changes) };
+          const merged: AppState = { version: 1, logs: { ...remote.state.logs }, weighIns: [], changes: mergeNewest(remote.state.changes, local.changes), picks: mergeNewest(remote.state.picks, local.picks) };
           for (const [id, l] of Object.entries(local.logs)) {
             const r = merged.logs[id];
             if (!r || (l.finishedAt ?? l.startedAt) > (r.finishedAt ?? r.startedAt)) merged.logs[id] = l;
@@ -63,7 +65,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           writeLocal(merged);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }, []);
 
   const persist = useCallback((next: AppState) => {
@@ -98,17 +101,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [persist]
   );
 
-  const setChanges = useCallback(
-    (c: Record<string, SessionChange>) =>
+  const setPicks = useCallback(
+    (list: WorkoutPick[]) =>
       setState((prev) => {
-        const next = { ...prev, changes: { ...(prev.changes ?? {}), ...c } };
+        const next = { ...prev, picks: { ...(prev.picks ?? {}), ...Object.fromEntries(list.map((p) => [p.session.id, p])) } };
         persist(next);
         return next;
       }),
     [persist]
   );
 
-  return <Ctx.Provider value={{ state, ready, synced, saveLog, addWeighIn, setChanges }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ state, ready, loaded, synced, saveLog, addWeighIn, setPicks }}>{children}</Ctx.Provider>;
 }
 
 export function useStore(): Store {

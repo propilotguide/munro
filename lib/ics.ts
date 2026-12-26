@@ -65,9 +65,11 @@ export function buildCalendar(weeks: Week[], state: AppState | null, origin: str
   const logs = state?.logs ?? {};
   const lines: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Munro//Training//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Munro training", `X-WR-TIMEZONE:${TZ}`, "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H", ...VTIMEZONE];
 
-  for (const raw of weeks) {
-    const week = applyChanges(raw, state?.changes);
-    for (const s of week.sessions) {
+  // Only workouts Kyle chose, plus old planned sessions he actually finished. Nothing is filled in for him.
+  const chosen = Object.values(state?.picks ?? {}).filter((p) => !p.removed).map((p) => p.session);
+  const past = weeks.flatMap((w) => applyChanges(w, state?.changes).sessions).filter((s) => logs[s.id]?.finishedAt);
+  {
+    for (const s of [...past, ...chosen]) {
       if (s.skipped) continue;
       const done = !!logs[s.id]?.finishedAt;
       // Use the session's own window (moved sessions get a recomputed one); fall back to the schedule.
