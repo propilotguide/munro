@@ -306,9 +306,3 @@ export const WEEK1: Week = {
     },
   ],
 };
-
-export function coreLiftIds(week: Week): string[] {
-  const ids: string[] = [];
-  for (const s of week.sessions) for (const g of s.groups) for (const it of g.items) if (it.type === "sets" && it.core && !ids.includes(it.id)) ids.push(it.id);
-  return ids;
-}

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 const items = [
   { href: "/", label: "Today", icon: <path d="M3 20l6-10 4 6 3-4 5 8z" /> },
-  { href: "/week", label: "Week", icon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></> },
+  { href: "/week", label: "7 days", icon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></> },
   { href: "/climb", label: "Climb", icon: <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /> },
   { href: "/log", label: "Log", icon: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /> },
 ];

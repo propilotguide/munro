@@ -1,14 +1,8 @@
-import type { Session, SessionChange, SessionLog, Week } from "./types";
+import type { Session, SessionChange, Week } from "./types";
 
 /**
- * Moving and skipping sessions. Kyle's changes live in app state (not in the plan),
- * so a rebuilt week never wipes them and the weekly build can see what he moved or skipped.
- *
- * Rules (from the coaching rules):
- * - Missed days don't stack: a main session can only move to a day with no other main session.
- * - Only within the same week, to today or later. Finished sessions can't move.
- * - The engine day never lands the day before the quality (interval) session.
- * - An optional session on the target day is skipped automatically to make room.
+ * Dates and time windows. Moves and skips made while Munro still planned the week are
+ * applied to those old sessions, so past logs keep their right dates.
  */
 
 const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -39,7 +33,10 @@ export function startMinute(iso: string): number {
 
 /** "6:30–7:20 AM" for a session of `minutes` on this date. */
 export function windowFor(iso: string, minutes: number): string {
-  const a = startMinute(iso);
+  return windowFrom(startMinute(iso), minutes);
+}
+
+export function windowFrom(a: number, minutes: number): string {
   const b = a + minutes;
   const sameHalf = a < 720 === b < 720;
   return `${clock(a, !sameHalf)}–${clock(b, true)}`;
@@ -69,56 +66,8 @@ export function applyChanges(week: Week, changes: Record<string, SessionChange> 
   return { ...week, sessions };
 }
 
-/** Main sessions that still count (not skipped). */
-export function isActiveMain(s: Session): boolean {
-  return !s.optional && !s.skipped;
-}
-
-/** Days this session can move to. `week` must already have changes applied. */
-export function moveTargets(session: Session, week: Week, today: string, logs: Record<string, SessionLog>): string[] {
-  if (logs[session.id]?.finishedAt) return [];
-  const out: string[] = [];
-  const quality = week.sessions.find((s) => s.kind === "Quality" && !s.skipped && s.id !== session.id);
-  for (let d = week.startDate; d <= week.endDate; d = addDays(d, 1)) {
-    if (d < today || d === session.date) continue;
-    const there = week.sessions.filter((s) => s.date === d && s.id !== session.id);
-    if (!session.optional && there.some((s) => isActiveMain(s))) continue; // no doubling up
-    if (session.optional && there.some((s) => !s.skipped)) continue; // optional only into an empty day
-    if (session.kind === "Engine" && quality && addDays(d, 1) === quality.date) continue;
-    if (session.kind === "Quality") {
-      const engine = week.sessions.find((s) => s.kind === "Engine" && !s.skipped);
-      if (engine && addDays(engine.date, 1) === d) continue;
-    }
-    out.push(d);
-  }
-  return out;
-}
-
-/**
- * The changes to save when moving `session` to `date`: the move itself, plus auto-skipping
- * any optional session already on that day. Moving back to its planned date clears the move.
- */
-export function changesForMove(session: Session, date: string, week: Week, changes: Record<string, SessionChange>, at: string): Record<string, SessionChange> {
-  const planned = session.movedFrom ?? session.date;
-  // A change with no date and no skip is a "cleared" record; it stays so merging can't bring the old change back.
-  const out: Record<string, SessionChange> = { [session.id]: date === planned ? { at } : { date, at } };
-  for (const s of week.sessions) {
-    if (s.id === session.id) continue;
-    // Make room on the new day…
-    if (s.date === date && s.optional && !s.skipped) out[s.id] = { skipped: true, auto: true, at };
-    // …and give back the day it leaves, if the app had cleared an optional session there.
-    if (s.date === session.date && changes[s.id]?.auto) out[s.id] = { at };
-  }
-  return out;
-}
-
-/** The changes to save when skipping (or un-skipping) a session. */
-export function changesForSkip(session: Session, skip: boolean, at: string): Record<string, SessionChange> {
-  return { [session.id]: skip ? { skipped: true, at } : { at } };
-}
-
-/** Merge two copies of the changes map, keeping the newer entry for each session. */
-export function mergeChanges(a: Record<string, SessionChange> = {}, b: Record<string, SessionChange> = {}): Record<string, SessionChange> {
+/** Merge two copies of a map, keeping the newer entry for each session. */
+export function mergeNewest<T extends { at: string }>(a: Record<string, T> = {}, b: Record<string, T> = {}): Record<string, T> {
   const out = { ...a };
   for (const [id, c] of Object.entries(b)) if (!out[id] || c.at > out[id].at) out[id] = c;
   return out;

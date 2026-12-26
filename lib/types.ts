@@ -17,6 +17,7 @@ export interface SetItem {
   load: string; // display, e.g. "20 lb/hand", "Heaviest band", "Bodyweight"
   step: number; // lb added when progressing (0 = non-weight progression)
   effort: number; // target effort out of 10
+  max?: number; // heaviest load available, so targets never ask for more
   restSec: number; // rest after this item in its superset round (0 = go straight to partner)
   optional?: boolean; // dropped first when time is short
 }
@@ -57,7 +58,7 @@ export interface Session {
   focus: string;
   groups: Superset[];
   /** Minutes this session adds to the week's totals once done. */
-  tally?: { easy?: number; run?: number; mobility?: number };
+  tally?: { easy?: number; run?: number; mobility?: number; hard?: number };
   /** Set by the app when Kyle moves or skips a session (see lib/schedule.ts). Never stored in the plan. */
   movedFrom?: string;
   skipped?: boolean;
@@ -82,7 +83,10 @@ export interface SetLog {
   set: number;
   weight?: number;
   reps?: number;
+  /** Effort out of 10. Since RIR logging, saved as 10 − rir so older readers keep working. */
   effort?: number;
+  /** Reps in reserve: how many more clean reps were left (0–4, where 4 means 4 or more). */
+  rir?: number;
   done: boolean;
 }
 
@@ -121,9 +125,34 @@ export interface SessionChange {
   at: string; // when the change was made (for merging device and server copies)
 }
 
+export type BlockKey = "run" | "lift" | "intervals" | "engine" | "bike" | "walk" | "mobility";
+
+/** What Kyle asked for. Kept with the workout so it can be reopened and changed. */
+export interface WorkoutSpec {
+  date: string;
+  location: Location;
+  minutes: number;
+  blocks: BlockKey[]; // in the order he wants to do them
+  strength: "A" | "B";
+  /** Slot id ("core0", "acc1", "engine") → how many choices along from the default. */
+  swaps: Record<string, number>;
+  removed: string[]; // accessory slots he dropped
+  start: number; // minutes after midnight
+}
+
+/** A workout Kyle chose. Removed ones stay as a marker so merging can't bring them back. */
+export interface WorkoutPick {
+  session: Session;
+  spec: WorkoutSpec;
+  at: string;
+  removed?: boolean;
+}
+
 export interface AppState {
   version: 1;
   logs: Record<string, SessionLog>;
   weighIns: WeighIn[];
   changes?: Record<string, SessionChange>;
+  /** Workouts Kyle chose, by session id. */
+  picks?: Record<string, WorkoutPick>;
 }

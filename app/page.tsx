@@ -1,118 +1,94 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import MoveSkip from "@/components/MoveSkip";
+import { useState } from "react";
 import Nav from "@/components/Nav";
+import { FLEX_NOTES, TIME_OPTIONS, type TimeOption, flexSession, formatDate, targetFor, weeksToRace } from "@/lib/coach";
 import { usePlan } from "@/lib/plan-store";
-import { FLEX_NOTES, TIME_OPTIONS, type TimeOption, estimateMinutes, flexSession, formatDate, targetFor, todayISO, weeksToRace } from "@/lib/coach";
+import { GOAL, WEEKLY } from "@/lib/program";
+import { localDate, recommend, runPace, titleFor } from "@/lib/recommend";
+import { addDays, dowOf } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
-import type { SetItem } from "@/lib/types";
+import { useTraining } from "@/lib/use-training";
+import type { SetItem, WorkoutPick } from "@/lib/types";
 
 export default function Today() {
-  const { state } = useStore();
-  const { sessionForDate } = usePlan();
-  const [today, setToday] = useState<string | null>(null);
-  const [minutes, setMinutes] = useState<TimeOption>(60);
-  useEffect(() => setToday(todayISO()), []);
-  if (!today) return null;
+  const { today, ctx, sofar, upcoming, state } = useTraining();
+  const { getSession } = usePlan();
+  if (!today || !ctx || !sofar) return null;
 
-  const { session, week, isToday } = sessionForDate(today);
-  const flexed = flexSession(session, minutes);
-  const done = state.logs[session.id]?.finishedAt;
-  const core = flexed.groups.flatMap((g) => g.items).filter((i): i is SetItem => i.type === "sets" && i.core);
-  const accessories = flexed.groups.flatMap((g) => g.items).filter((i) => i.type === "sets" && !i.core).map((i) => i.name);
-  const timedMain = flexed.groups.flatMap((g) => g.items).filter((i) => i.type === "timed" && i.role === "main");
-
-  const weighIns = state.weighIns;
-  const lastWeek = weighIns.slice(-7);
-  const avg = lastWeek.length ? lastWeek.reduce((a, w) => a + w.lb, 0) / lastWeek.length : null;
+  const mine = upcoming.find((p) => p.session.date === today);
+  const later = upcoming.filter((p) => p !== mine);
+  const doneToday = Object.values(state.logs).filter((l) => l.finishedAt && localDate(l.finishedAt) === today);
+  const tomorrow = addDays(today, 1);
+  const pace = runPace(sofar);
+  const weighIns = state.weighIns.filter((w) => w.date > addDays(today, -7));
+  const latest = state.weighIns[state.weighIns.length - 1];
+  const avg = weighIns.length ? weighIns.reduce((a, w) => a + w.lb, 0) / weighIns.length : latest?.lb;
 
   return (
     <>
       <main className="page">
         <div className="row" style={{ alignItems: "flex-start" }}>
           <div>
-            <div className="sub">{formatDate(today)} · {session.location}</div>
+            <div className="sub">{formatDate(today)}</div>
             <h1 className="title">{greeting()}, Kyle</h1>
           </div>
           <div style={{ textAlign: "right" }}>
             <div className="small">5K in</div>
-            <div className="display" style={{ fontSize: 20, fontWeight: 700, color: "var(--heather)" }}>{weeksToRace(today, week.raceDate)} wks</div>
+            <div className="display" style={{ fontSize: 20, fontWeight: 700, color: "var(--heather)" }}>{weeksToRace(today, GOAL.raceDate)} wks</div>
           </div>
         </div>
 
-        <section className="card dark" aria-label="Today's session">
-          <div className="row">
-            <span className="eyebrow" style={{ color: "var(--heather-soft)" }}>
-              {isToday ? "Today" : `Next up · ${session.dow} ${session.date.slice(5).replace("-", "/")}`} · {week.block.split(" · ")[0]} W{week.week}
-            </span>
-            <span className="small" style={{ color: "var(--dark-muted)" }}>{session.window}</span>
-          </div>
-          <div className="display" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>
-            {session.title}
-            <br />
-            <span style={{ fontSize: 18, fontWeight: 500, color: "var(--dark-muted)" }}>{session.subtitle}</span>
-          </div>
-          <div style={{ fontSize: 13, color: "var(--dark-muted)" }}>{session.focus}</div>
+        {doneToday.map((l) => (
+          <section className="card" key={l.sessionId}>
+            <div className="row"><b>✓ {getSession(l.sessionId)?.title ?? "Workout"}</b><Link className="link" href="/log">View log</Link></div>
+          </section>
+        ))}
 
-          {session.minutes > 15 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div className="small" style={{ color: "var(--dark-muted)" }}>How much time do you have?</div>
-              <div className="grid4">
-                {TIME_OPTIONS.map((m) => (
-                  <button key={m} className={`chip dark ${m === minutes ? "on" : ""}`} onClick={() => setMinutes(m)} aria-pressed={m === minutes}>
-                    {m === 60 ? "60+" : m}
-                  </button>
-                ))}
-              </div>
-              <div className="small" style={{ color: "var(--heather-soft)" }}>
-                {FLEX_NOTES[minutes]} About {minutes >= 60 ? session.minutes : Math.min(session.minutes, Math.round((estimateMinutes(flexed) / estimateMinutes(session)) * session.minutes))} min.
-              </div>
+        {mine ? (
+          <Picked pick={mine} />
+        ) : doneToday.length === 0 ? (
+          <section className="card dark" aria-label="Choose today's workout">
+            <div>
+              <div className="eyebrow" style={{ color: "var(--heather-soft)" }}>Training today?</div>
+              <div className="display" style={{ fontSize: 24, fontWeight: 700 }}>Good choices right now</div>
             </div>
-          )}
-
-          {done ? (
-            <Link href="/log" className="btn light">Done ✓ · view log</Link>
-          ) : (
-            <Link href={`/session/${session.id}?m=${minutes}`} className="btn light">Start session</Link>
-          )}
-          {!done && <MoveSkip session={session} week={week} today={today} dark />}
-        </section>
-
-        {core.length > 0 ? (
-          <section className="card">
-            <h2 className="display">{isToday ? "Today's" : "Next"} core lifts</h2>
-            {core.map((c) => {
-              const t = targetFor(c, state.logs, session.id);
-              return (
-                <div className="row" key={c.id}>
-                  <span>{c.name}</span>
-                  <span style={{ fontWeight: 600 }}>{t.load.replace("/hand", "")} × {t.reps}</span>
-                </div>
-              );
-            })}
-            {accessories.length > 0 && <div className="small">Plus {accessories.join(" · ")}</div>}
-          </section>
-        ) : (
-          <section className="card">
-            <h2 className="display">The plan</h2>
-            {timedMain.map((t) => (
-              <div className="row" key={t.id}><span>{t.name}</span></div>
+            {recommend(ctx, "Garage", 60, "ok").map((o) => (
+              <Link href={`/choose?date=${today}&blocks=${o.blocks.join(",")}`} key={o.blocks.join()} style={{ borderTop: "1px solid var(--dark-line)", paddingTop: 10 }}>
+                <div style={{ fontWeight: 600 }}>{titleFor(o.blocks, ctx.nextStrength)}</div>
+                <div style={{ fontSize: 13, color: "var(--dark-muted)" }}>{o.why}</div>
+              </Link>
             ))}
+            <Link href="/choose" className="btn light">Something else</Link>
           </section>
-        )}
+        ) : null}
+
+        {later.map((p) => (
+          <section className="card" key={p.session.id}>
+            <div className="row">
+              <span><b>{p.session.date === tomorrow ? "Tomorrow" : dayLong(p.session.date)}</b><br />{p.session.title}<br /><span className="small">{p.session.window} · {p.session.location}</span></span>
+              <Edit pick={p} />
+            </div>
+          </section>
+        ))}
+        {!later.some((p) => p.session.date === tomorrow) && <Link href={`/choose?date=${tomorrow}`} className="btn ghost">Plan tomorrow</Link>}
 
         <div className="grid2">
-          <Link href="/log" className="stat">
-            Weekly average
-            <b>{avg ? `${avg.toFixed(1)} lb` : "—"}</b>
-            <span>{weighIns.length < 2 ? "Tap to log a weigh-in" : `Goal 240 lb`}</span>
+          <Link href="/climb" className="stat">
+            Race: run step
+            <b>{Math.min(pace.done + 1, pace.total)} of {pace.total}</b>
+            <span>{pace.left === 0 ? "Race-ready" : "to 30 min nonstop"}</span>
           </Link>
           <Link href="/week" className="stat">
-            This week
-            <b>{week.sessions.filter((s) => !s.optional && !s.skipped && state.logs[s.id]?.finishedAt).length} / {week.sessions.filter((s) => !s.optional && !s.skipped).length}</b>
-            <span>main sessions done</span>
+            Strength, 7 days
+            <b>{Math.min(sofar.week.strength, 9)} of {WEEKLY.strength}</b>
+            <span>Runs: {sofar.week.run} of {WEEKLY.run}</span>
+          </Link>
+          <Link href="/log" className="stat" style={{ gridColumn: "1 / -1" }}>
+            {weighIns.length ? "Weight, 7-day average" : "Last weigh-in"}
+            <b>{avg ? `${avg.toFixed(1)} lb` : "—"}</b>
+            <span>Goal {GOAL.weightLb} lb. Tap to add one.</span>
           </Link>
         </div>
       </main>
@@ -120,6 +96,55 @@ export default function Today() {
     </>
   );
 }
+
+function Picked({ pick }: { pick: WorkoutPick }) {
+  const { state } = useStore();
+  const [less, setLess] = useState<TimeOption | null>(null);
+  const s = pick.session;
+  const shown = less ? flexSession(s, less) : s;
+  const started = state.logs[s.id];
+  const core = shown.groups.flatMap((g) => g.items).filter((i): i is SetItem => i.type === "sets" && i.core);
+  const shorter = TIME_OPTIONS.filter((m) => m < s.minutes);
+  return (
+    <section className="card dark" aria-label="Today's workout">
+      <div className="row">
+        <span className="eyebrow" style={{ color: "var(--heather-soft)" }}>Today · {dowOf(s.date)}</span>
+        <span className="small" style={{ color: "var(--dark-muted)" }}>{s.window} · {s.location}</span>
+      </div>
+      <div className="display" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{s.title}</div>
+      <div style={{ fontSize: 13, color: "var(--dark-muted)" }}>{s.focus}</div>
+      {core.map((c) => {
+        const t = targetFor(c, state.logs, s.id);
+        return <div className="row" key={c.id}><span>{c.name}</span><b style={{ whiteSpace: "nowrap" }}>{t.load.replace("/hand", "")} × {t.reps}</b></div>;
+      })}
+      {!started && shorter.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div className="small" style={{ color: "var(--dark-muted)" }}>Time changed?</div>
+          <div className="chips">
+            <button className={`chip dark ${less === null ? "on" : ""}`} aria-pressed={less === null} onClick={() => setLess(null)}>Full</button>
+            {shorter.map((m) => <button key={m} className={`chip dark ${m === less ? "on" : ""}`} aria-pressed={m === less} onClick={() => setLess(m)}>{m} min</button>)}
+          </div>
+          {less && <div className="small" style={{ color: "var(--heather-soft)" }}>{s.kind === "Strength" ? FLEX_NOTES[less] : "Same format, fewer rounds."}</div>}
+        </div>
+      )}
+      <Link href={`/session/${s.id}?m=${started?.minutesChosen ?? less ?? 60}`} className="btn light">{started ? "Resume" : "Start"}</Link>
+      {!started && <Edit pick={pick} dark />}
+    </section>
+  );
+}
+
+function Edit({ pick, dark = false }: { pick: WorkoutPick; dark?: boolean }) {
+  const { setPicks } = useStore();
+  const color = dark ? { color: "var(--heather-soft)" } : undefined;
+  return (
+    <span style={{ display: "flex", gap: 16 }}>
+      <Link className="link" style={color} href={`/choose?edit=${pick.session.id}`}>Change</Link>
+      <button className="link" style={color} onClick={() => setPicks([{ ...pick, removed: true, at: new Date().toISOString() }])}>Remove</button>
+    </span>
+  );
+}
+
+const dayLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { weekday: "long" });
 
 function greeting() {
   const h = new Date().getHours();

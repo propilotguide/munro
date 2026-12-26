@@ -1,4 +1,4 @@
-import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem, Week } from "./types";
+import type { Feel, Item, Session, SessionLog, SetItem, Superset, TimedItem } from "./types";
 
 export const TIME_OPTIONS = [15, 25, 40, 60] as const;
 export type TimeOption = (typeof TIME_OPTIONS)[number];
@@ -94,6 +94,42 @@ export interface Target {
   note?: string;
 }
 
+/** Reps in reserve for a logged set: the RIR tap if present, else derived from effort (effort 8 ≈ 2 RIR). */
+export function rirOf(s: { rir?: number; effort?: number }): number {
+  if (typeof s.rir === "number") return s.rir;
+  if (typeof s.effort === "number") return Math.max(0, Math.min(4, 10 - s.effort));
+  return 3;
+}
+
+/** Planned reps in reserve for an item, from its target effort (7/10 → 3 RIR). */
+export function targetRir(item: SetItem): number {
+  return Math.max(0, Math.min(4, 10 - item.effort));
+}
+
+export const RIR_OPTIONS = [0, 1, 2, 3, 4] as const;
+export const RIR_HINT: Record<number, string> = {
+  0: "Nothing left. Couldn't do another clean rep.",
+  1: "One more clean rep in the tank.",
+  2: "Two more. The sweet spot for core lifts.",
+  3: "Three more. Solid, controlled work.",
+  4: "Four or more. Felt light.",
+};
+
+/** Short display for a logged set: "40×8 · 2 RIR". */
+export function fmtSet(s: { weight?: number; reps?: number; rir?: number; effort?: number }): string {
+  const w = s.weight ? `${s.weight}×` : "";
+  const r = s.reps ?? "?";
+  const left = typeof s.rir === "number" || typeof s.effort === "number" ? ` · ${rirOf(s) >= 4 ? "4+" : rirOf(s)} RIR` : "";
+  return `${w}${r}${left}`;
+}
+
+/** The most recent finished session that logged this item, for "Last time" on the set screen. */
+export function previousSets(itemId: string, logs: Record<string, SessionLog>, beforeSessionId?: string): { date: string; sets: SessionLog["sets"] } | null {
+  const last = lastLogFor(itemId, logs, beforeSessionId);
+  if (!last) return null;
+  return { date: last.log.finishedAt!.slice(0, 10), sets: [...last.sets].sort((a, b) => a.set - b.set) };
+}
+
 function lastLogFor(itemId: string, logs: Record<string, SessionLog>, beforeSessionId?: string): { log: SessionLog; sets: SessionLog["sets"] } | null {
   const done = Object.values(logs)
     .filter((l) => l.finishedAt && l.sessionId !== beforeSessionId && l.sets.some((s) => s.itemId === itemId && s.done))
@@ -104,7 +140,7 @@ function lastLogFor(itemId: string, logs: Record<string, SessionLog>, beforeSess
 
 /**
  * Double progression on core lifts: when every set hits the top of the range at
- * about 2 reps in reserve (effort ≤ 8), add load and reset to the bottom.
+ * about 2 reps in reserve (RIR ≥ 2, i.e. effort ≤ 8), add load and reset to the bottom.
  * The post-session check-in (feel) nudges the call.
  */
 export function targetFor(item: SetItem, logs: Record<string, SessionLog>, sessionId?: string): Target {
@@ -118,7 +154,7 @@ export function targetFor(item: SetItem, logs: Record<string, SessionLog>, sessi
   const reps = last.sets.map((s) => s.reps ?? 0);
   const minReps = Math.min(...reps);
   const allTop = reps.every((r) => r >= hi);
-  const effortOk = last.sets.every((s) => (s.effort ?? 7) <= 8);
+  const effortOk = last.sets.every((s) => rirOf(s) >= 2);
   const feel: Feel = last.log.feel ?? "right";
   const per = item.reps.includes("/leg") ? "/leg" : item.reps.includes("/side") ? "/side" : "";
   const unit = item.load.includes("/hand") ? " lb/hand" : item.load.includes("sandbag") ? " lb sandbag" : " lb";
@@ -134,9 +170,15 @@ export function targetFor(item: SetItem, logs: Record<string, SessionLog>, sessi
   let note = `Same weight, aim for ${r}${per} on every set.`;
 
   if ((allTop && effortOk && feel !== "hard" && feel !== "wrecked") || (feel === "easy" && minReps >= lo + 2)) {
-    w = usedWeight + item.step;
-    r = lo;
-    note = `Up ${item.step} lb. Reset to ${lo}${per} and build back up.`;
+    w = Math.min(item.max ?? Infinity, usedWeight + item.step);
+    if (w > usedWeight) {
+      r = lo;
+      note = `Up ${w - usedWeight} lb. Reset to ${lo}${per} and build back up.`;
+    } else {
+      w = usedWeight;
+      r = lo;
+      note = `Heaviest you have here. Same weight with a 3-second lowering, from ${lo}${per}.`;
+    }
   } else if (feel === "wrecked") {
     w = Math.max(5, usedWeight - item.step);
     r = Math.max(lo, minReps);
@@ -206,25 +248,14 @@ export function fmtMinutes(sec: number): string {
   return sec % 60 === 0 ? `${sec / 60} min` : `${fmtClock(sec)} min`;
 }
 
-/** Waypoints of the route drawn on the Climb tab: start, end of B1, B2, B3, taper, summit. */
+/** Waypoints of the route drawn on the Climb tab, from the first run-walk to the race. */
 export const ROUTE: [number, number][] = [[0, 130], [60, 118], [120, 92], [180, 70], [240, 44], [290, 14]];
-export const ROUTE_STAGES = ["B1 Found.", "B2 Build", "B3 Sharpen", "Taper", "Race"] as const;
 
-/**
- * Where Kyle is on the route. Blocks 1–3 each fill one segment; the taper fills the last two,
- * so the marker reaches the summit flag on race day.
- */
-export function routePosition(week: Week, isoToday: string): { x: number; y: number; stage: number } {
-  const day = (iso: string) => new Date(iso + "T12:00:00").getTime() / 86400000;
-  if (isoToday >= week.raceDate) return { x: ROUTE[5][0], y: ROUTE[5][1], stage: 4 };
-  const m = week.block.match(/block\s*(\d)/i);
-  const stage = /taper/i.test(week.block) ? 3 : m ? Math.min(3, Math.max(0, Number(m[1]) - 1)) : 0;
-  const into = Math.min(7, Math.max(0, day(isoToday) - day(week.startDate)));
-  const frac = Math.min(1, Math.max(0, (week.week - 1 + into / 7) / Math.max(1, week.blockWeeks)));
-  const t = stage < 3 ? stage + frac : 3 + 2 * frac; // position along the polyline, 0 to 5
-  const i = Math.min(4, Math.floor(t));
-  const f = t - i;
+/** Point on the route for progress 0 to 1. */
+export function routePosition(progress: number): { x: number; y: number } {
+  const t = Math.min(1, Math.max(0, progress)) * (ROUTE.length - 1);
+  const i = Math.min(ROUTE.length - 2, Math.floor(t));
   const [x0, y0] = ROUTE[i];
   const [x1, y1] = ROUTE[i + 1];
-  return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, stage };
+  return { x: x0 + (x1 - x0) * (t - i), y: y0 + (y1 - y0) * (t - i) };
 }
